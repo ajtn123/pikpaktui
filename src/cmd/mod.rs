@@ -218,18 +218,22 @@ pub fn command_help_text(cmd: &str) -> (&'static str, &'static str, String) {
             "archive list <cloud-file> [--at <member-directory>] [--password-stdin] [-J]\narchive extract <cloud-file> (--all | --member <path>...) [--at <member-directory>] [--password-stdin] [-J]\narchive progress <task-id> [-J]\n\nUse paths from archive list. Repeat --member for each selection. Extraction uses PikPak’s default cloud destination.".into(),
         ),
         "download" => (
-            "download [options] <path> [output]",
+            "download [options] <path> [output] | download --latest [category] [options]",
             "Download files or folders",
             format!(
                 "{B}OPTIONS:{R}\n\
                  {opt}  -o, --output <file> {d}Output file name{R}\n\
                  {opt}  -t <local_dir>      {d}Batch: download multiple paths into dir{R}\n\
+                 {opt}  --latest [category] {d}Newest added file in the first 100 events; replaces path{R}\n\
+                 {d}                      Categories: any (default), archive, image, video, audio, document, code, other{R}\n\
                  {opt}  -j, --jobs <n>      {d}Concurrent downloads (default: 1){R}\n\
                  {opt}  -J, --json          {d}Print per-file results and verification status{R}\n\
                  {opt}  --verify            {d}Verify downloaded bytes against the file GCID{R}\n\
                  {opt}  -n, --dry-run       {d}Preview without downloading{R}\n\
                  \n{B}EXAMPLES:{R}\n\
                  {ex}  pikpaktui download /movie.mkv{R}\n\
+                 {ex}  pikpaktui download --latest -t ./local{R}\n\
+                 {ex}  pikpaktui download --latest=image -o ./photo.jpg{R}\n\
                  {ex}  pikpaktui download -j 4 -t ./local /Movies{R}\n",
                 opt = G,
                 d = D,
@@ -376,14 +380,21 @@ pub fn command_help_text(cmd: &str) -> (&'static str, &'static str, String) {
             ),
         ),
         "play" => (
-            "play <path> [quality]",
+            "play [options] <path> [quality] | play --latest [options] [quality]",
             "Play video with external player",
             format!(
                 "{B}ARGUMENTS:{R}\n\
-                 {opt}  quality          {d}Stream quality (e.g. 720, 1080, original){R}\n\
+                 {opt}  quality          {d}original, resolution/name (e.g. 1080p), or stream index{R}\n\
+                 {d}  Omit quality to use the saved TUI playback preference.{R}\n\
+                 \n{B}OPTIONS:{R}\n\
+                 {opt}  -l, --list-qualities  {d}List streams without launching a player{R}\n\
+                 {opt}  --latest             {d}Newest added video in the first 100 events; replaces path{R}\n\
                  \n{B}EXAMPLES:{R}\n\
                  {ex}  pikpaktui play /movie.mkv{R}\n\
-                 {ex}  pikpaktui play /movie.mkv 1080{R}\n",
+                 {ex}  pikpaktui play /movie.mkv 1080{R}\n\
+                 {ex}  pikpaktui play /movie.mkv --list-qualities{R}\n\
+                 {ex}  pikpaktui play --latest{R}\n\
+                 {ex}  pikpaktui play --latest 720p{R}\n",
                 opt = G,
                 d = D,
                 ex = D,

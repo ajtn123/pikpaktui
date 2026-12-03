@@ -27,7 +27,7 @@ fn entry() -> Result<()> {
     }
 
     // These commands accept names such as `--help` after the option separator.
-    let help_args = if matches!(args[0].as_str(), "hash" | "stats" | "search") {
+    let help_args = if matches!(args[0].as_str(), "hash" | "play" | "stats" | "search") {
         args[1..]
             .split(|arg| arg == "--")
             .next()

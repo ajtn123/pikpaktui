@@ -72,6 +72,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(not(pikpak_android_jni))]
+pub(crate) const EVENTS_PAGE_SIZE: u32 = 100;
+
 const DEFAULT_AUTH_BASE_URL: &str = "https://user.mypikpak.com";
 const DEFAULT_DRIVE_BASE_URL: &str = "https://api-drive.mypikpak.com";
 const DEFAULT_CLIENT_ID: &str = "YNxT9w7GMdWvEOKa";

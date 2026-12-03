@@ -175,10 +175,12 @@ _pikpaktui() {
             ;;
         download)
             if [[ "${words[CURRENT]}" == -* ]]; then
-                compadd -- '-o' '--output' '-t' '-j' '--jobs' '-n' '--dry-run' '--verify' '-J' '--json'
+                compadd -- '--latest' '-o' '--output' '-t' '-j' '--jobs' '-n' '--dry-run' '--verify' '-J' '--json'
+            elif [[ "${words[CURRENT-1]}" == "--latest" ]]; then
+                compadd -- any archive image video audio document code other
             elif [[ "${words[CURRENT-1]}" == "-o" ]] || [[ "${words[CURRENT-1]}" == "--output" ]] || [[ "${words[CURRENT-1]}" == "-t" ]]; then
                 _files
-            else
+            elif (( ! ${words[(Ie)--latest]} )); then
                 _pikpaktui_cloud_path
             fi
             ;;
@@ -259,7 +261,16 @@ _pikpaktui() {
                 _pikpaktui_cloud_path
             fi
             ;;
-        cat|play)
+        play)
+            if [[ "${words[CURRENT]}" == -* ]]; then
+                compadd -- '-l' '--list-qualities' '--latest'
+            elif (( ${words[(Ie)--latest]} )); then
+                compadd -- original 2160p 1440p 1080p 720p 480p 360p
+            else
+                _pikpaktui_cloud_path
+            fi
+            ;;
+        cat)
             _pikpaktui_cloud_path
             ;;
         starred|trash)
@@ -433,10 +444,12 @@ whoami login hash update completions help version"
             ;;
         download)
             if [[ "$cur" == -* ]]; then
-                COMPREPLY=($(compgen -W "-o --output -t -j --jobs -n --dry-run --verify -J --json" -- "$cur"))
+                COMPREPLY=($(compgen -W "--latest -o --output -t -j --jobs -n --dry-run --verify -J --json" -- "$cur"))
+            elif [[ "$prev" == "--latest" ]]; then
+                COMPREPLY=($(compgen -W "any archive image video audio document code other" -- "$cur"))
             elif [[ "$prev" == "-o" ]] || [[ "$prev" == "--output" ]] || [[ "$prev" == "-t" ]]; then
                 _pikpaktui_local_path
-            else
+            elif [[ " ${COMP_WORDS[*]} " != *" --latest "* ]]; then
                 _pikpaktui_cloud_path
             fi
             ;;
@@ -504,7 +517,16 @@ whoami login hash update completions help version"
                 _pikpaktui_cloud_path
             fi
             ;;
-        cat|play)
+        play)
+            if [[ "$cur" == -* ]]; then
+                COMPREPLY=($(compgen -W "-l --list-qualities --latest" -- "$cur"))
+            elif [[ " ${COMP_WORDS[*]} " == *" --latest "* ]]; then
+                COMPREPLY=($(compgen -W "original 2160p 1440p 1080p 720p 480p 360p" -- "$cur"))
+            else
+                _pikpaktui_cloud_path
+            fi
+            ;;
+        cat)
             _pikpaktui_cloud_path
             ;;
         starred|trash)
@@ -650,9 +672,14 @@ complete -c pikpaktui -n "__pikpaktui_using_command completions" -a "bash zsh fi
 complete -c pikpaktui -n "__pikpaktui_using_command hash" -F
 complete -c pikpaktui -n "__pikpaktui_using_command hash" -s J -l json -d "JSON output"
 complete -c pikpaktui -n "__pikpaktui_using_command ls; and not __pikpaktui_prev_is -s --sort --depth" -a "(__pikpaktui_cloud_path)"
-complete -c pikpaktui -n "__pikpaktui_using_command mv; or __pikpaktui_using_command cp; or __pikpaktui_using_command rename; or __pikpaktui_using_command rm; or __pikpaktui_using_command mkdir; or __pikpaktui_using_command star; or __pikpaktui_using_command unstar; or __pikpaktui_using_command info; or __pikpaktui_using_command link; or __pikpaktui_using_command cat; or __pikpaktui_using_command play" -a "(__pikpaktui_cloud_path)"
-complete -c pikpaktui -n "__pikpaktui_using_command download; and not __pikpaktui_prev_is -o --output -t -j --jobs" -a "(__pikpaktui_cloud_path)"
+complete -c pikpaktui -n "__pikpaktui_using_command mv; or __pikpaktui_using_command cp; or __pikpaktui_using_command rename; or __pikpaktui_using_command rm; or __pikpaktui_using_command mkdir; or __pikpaktui_using_command star; or __pikpaktui_using_command unstar; or __pikpaktui_using_command info; or __pikpaktui_using_command link; or __pikpaktui_using_command cat" -a "(__pikpaktui_cloud_path)"
+complete -c pikpaktui -n "__pikpaktui_using_command play; and not __fish_seen_argument -l latest" -a "(__pikpaktui_cloud_path)"
+complete -c pikpaktui -n "__pikpaktui_using_command play; and __fish_seen_argument -l latest" -a "original 2160p 1440p 1080p 720p 480p 360p"
+complete -c pikpaktui -n "__pikpaktui_using_command play" -s l -l list-qualities -d "List available qualities"
+complete -c pikpaktui -n "__pikpaktui_using_command play" -l latest -d "Newest added video"
+complete -c pikpaktui -n "__pikpaktui_using_command download; and not __fish_seen_argument -l latest; and not __pikpaktui_prev_is -o --output -t -j --jobs" -a "(__pikpaktui_cloud_path)"
 complete -c pikpaktui -n "__pikpaktui_using_command download; and __pikpaktui_prev_is -o --output -t" -F
+complete -c pikpaktui -n "__pikpaktui_using_command download" -l latest -f -a "any archive image video audio document code other" -d "Newest added file, optionally by category"
 complete -c pikpaktui -n "__pikpaktui_using_command upload; and __pikpaktui_prev_is -t" -a "(__pikpaktui_cloud_path)"
 complete -c pikpaktui -n "__pikpaktui_using_command upload; and not __pikpaktui_prev_is -t" -F
 complete -c pikpaktui -n "__pikpaktui_using_command share; and __pikpaktui_prev_is -o" -F
@@ -867,7 +894,7 @@ Register-ArgumentCompleter -Native -CommandName @('pikpaktui') -ScriptBlock {
                     'rename'   { @('-n','--dry-run') }
                     'rm'       { @('-r','--recursive','-f','--force','-rf','-fr','-n','--dry-run') }
                     'mkdir'    { @('-p','-n','--dry-run') }
-                    'download' { @('-o','--output','-t','-j','--jobs','-n','--dry-run','--verify','-J','--json') }
+                    'download' { @('--latest','-o','--output','-t','-j','--jobs','-n','--dry-run','--verify','-J','--json') }
                     'upload'   { @('-t','-n','--dry-run') }
                     'share'    { @('-p','--password','--pass-code','-d','--days','-o','-l','--list','-S','--save','-b','--browse','--preview','-D','--delete','-t','--to','--file-id','--parent-id','-J','--json','-n','--dry-run') }
                     'offline'  { @('--stdin','-J','--json','-t','--to','--name','-p','--preview','-n','--dry-run') }
@@ -875,6 +902,7 @@ Register-ArgumentCompleter -Native -CommandName @('pikpaktui') -ScriptBlock {
                     'unstar'   { @('-n','--dry-run') }
                     'info'     { @('-J','--json') }
                     'link'     { @('-m','--media','-c','--copy','-J','--json') }
+                    'play'     { @('-l','--list-qualities','--latest') }
                     'trash'    { @('-l','--long','-J','--json') }
                     default    { @() }
                 }
@@ -894,8 +922,20 @@ Register-ArgumentCompleter -Native -CommandName @('pikpaktui') -ScriptBlock {
                     Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
                         [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
                     }
+            } elseif ($command -eq 'play' -and '--latest' -in ($elements | ForEach-Object { $_.ToString() })) {
+                @('original','2160p','1440p','1080p','720p','480p','360p') |
+                    Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+                        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+                    }
             } elseif ($command -eq 'download' -and $previous -in @('-o','--output','-t')) {
                 Get-LocalPaths $wordToComplete
+            } elseif ($command -eq 'download' -and $previous -eq '--latest') {
+                @('any','archive','image','video','audio','document','code','other') |
+                    Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+                        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+                    }
+            } elseif ($command -eq 'download' -and '--latest' -in ($elements | ForEach-Object { $_.ToString() })) {
+                return
             } elseif ($command -eq 'upload' -and $previous -ne '-t') {
                 Get-LocalPaths $wordToComplete
             } elseif ($command -eq 'share' -and $previous -in @('--file-id','--parent-id')) {
@@ -1275,6 +1315,8 @@ COMP_WORDS=(pikpaktui share --file); COMP_CWORD=2; _pikpaktui
         }
 
         let shell_case_contracts: &[(&str, &[&str])] = &[
+            ("play", &["--list-qualities", "--latest"]),
+            ("download", &["--latest"]),
             ("star|unstar", &["--dry-run"]),
             ("info", &["--json"]),
             ("link", &["--media", "--copy", "--json"]),
@@ -1295,6 +1337,8 @@ COMP_WORDS=(pikpaktui share --file); COMP_CWORD=2; _pikpaktui
         }
 
         let line_contracts: &[(&str, &[&str])] = &[
+            ("play", &["--list-qualities", "--latest"]),
+            ("download", &["--latest"]),
             ("star", &["--dry-run"]),
             ("unstar", &["--dry-run"]),
             ("info", &["--json"]),

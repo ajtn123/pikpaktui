@@ -1,5 +1,5 @@
 use super::{App, AsyncRequestKind, InputMode, OpResult, handle_text_input};
-use crate::pikpak::{Entry, EntryKind, PikPak, SearchQuery};
+use crate::pikpak::{EVENTS_PAGE_SIZE, Entry, EntryKind, PikPak, SearchQuery};
 use anyhow::{Result, ensure};
 use crossterm::event::{KeyCode, KeyModifiers};
 use std::{collections::HashSet, sync::Arc};
@@ -202,7 +202,7 @@ impl Page {
                 )
             }
             Source::Events { playback } => {
-                let page = client.events_page(100, *playback, token.as_deref())?;
+                let page = client.events_page(EVENTS_PAGE_SIZE, *playback, token.as_deref())?;
                 let rows = page
                     .events
                     .into_iter()

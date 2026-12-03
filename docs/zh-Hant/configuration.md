@@ -66,14 +66,14 @@ cli_nerd_font = false       # CLI 輸出中使用 Nerd Font 圖示
 
 # 播放
 player = "mpv"              # 外部影片播放器指令；首次播放影片時在 TUI 設定
-playback_quality = "original" # TUI 預設播放畫質；original | 2160p | 1440p | 1080p | 720p | 480p | 360p
+playback_quality = "original" # CLI 和 TUI 的預設播放畫質。original | 2160p | 1440p | 1080p | 720p | 480p | 360p
 
 # 下載
 download_jobs = 1           # TUI 下載工作執行緒數（設定介面範圍 1–16）
 update_check = "notify"    # "notify" | "quiet" | "off"
 ```
 
-預設播放偏好為 `original`（原畫），代表來源檔案的畫質，不固定為 1080p。可在 **Playback Settings → Default Playback Quality** 修改並按 `s` 儲存，或設定頂層 `playback_quality`；`4k` 是 `2160p` 的別名。指定解析度時，優先選擇允許播放且不高於目標的最高轉碼版本，其次選擇高於目標的最低版本；沒有已知解析度的可用轉碼時退回原畫／首個允許播放的連結。播放確認框顯示實際選項，偏好不可用時提示退回。下拉選單的單次選擇不修改預設設定。CLI `play` 仍在省略畫質參數時列出版本，提供名稱／序號時依該參數播放。
+預設播放偏好為 `original`（原畫），代表來源檔案的畫質，不固定為 1080p。可在 **Playback Settings → Default Playback Quality** 修改並按 `s` 儲存，或設定頂層 `playback_quality`；`4k` 是 `2160p` 的別名。指定解析度時，優先選擇允許播放且不高於目標的最高轉碼版本，其次選擇高於目標的最低版本；沒有已知解析度的可用轉碼時退回原畫／首個允許播放的連結。播放確認框顯示實際選項，偏好不可用時提示退回。下拉選單的單次選擇不修改預設設定。CLI `play` 使用相同的已儲存畫質偏好及備援規則。可用位置參數指定畫質名稱、解析度或序號，使用 `--list-qualities` 列出畫質，或使用 `--latest` 從前 100 筆事件中選擇最新加入的影片。
 
 ### 播放器參數與包裝腳本
 
@@ -81,10 +81,19 @@ CLI 與 TUI 使用相同的播放器設定：
 
 ```toml
 player = "mpv"
-player_args = ["--force-media-title={name}"]
+player_args = [
+  "--force-media-title={name}",
+  "--sub-file={subtitle_urls}",
+]
 ```
 
-`player_args` 的每個元素都是一個獨立參數，即使替換值含有空格或引號。`{name}`、`{path}`、`{id}` 分別替換為原始雲端檔名、雲端檔案路徑與檔案 ID，只替換一次，未知佔位符保持原樣。影片 URL 附加在 `--` 後，不呼叫 shell 執行命令。
+`{name}`、`{path}`、`{id}` 分別替換為原始雲端檔名、雲端檔案路徑與檔案 ID。純量參數中的空格和引號保留原樣，只替換一次，未知佔位符不變。影片 URL 附加在 `--` 後，不呼叫 shell 執行命令。
+
+`{subtitle_urls}` 是列表佔位符：包含它的整個參數依每個字幕 URL 重複一次；列表為空時省略該參數。以上設定會產生多個獨立的 `--sub-file=<url>` 參數。插入的 URL 保留原樣，即使含有空格、逗號或佔位符文字。
+
+播放 `video.mp4` 時，會配對同目錄的 `video.ass`、`video.zh.ass` 等檔案。字幕主檔名必須與完整影片主檔名相同，或在其後加點號和非空後綴；`video2.ass` 不符合。主檔名區分大小寫，副檔名不區分大小寫，支援 `ass`、`ssa`、`srt`、`vtt`、`sub`、`ttml`、`smi`、`sami`。完全同名的字幕優先，其餘依檔名排序；略過資料夾，不搜尋子目錄。
+
+候選檔案重用 CLI 已快取的父目錄清單或 TUI 目前目錄清單，不額外請求目錄清單。僅在參數包含 `{subtitle_urls}` 時才請求配對字幕的檔案詳細資料；列出畫質時不查詢字幕。URL 查詢總預算為五秒，失敗或無法使用的連結會略過，影片仍可播放；字幕內容由播放器取得。`--latest` 和沒有同目錄快照的檢視傳入空列表。
 
 包裝腳本也會收到子行程環境變數 `PIKPAKTUI_PLAY_NAME`、`PIKPAKTUI_PLAY_PATH`、`PIKPAKTUI_PLAY_ID`。無法可靠確定雲端路徑時（例如部分特殊檢視），路徑為空，此時使用檔案 ID。設定標題的腳本範例：
 
@@ -93,7 +102,7 @@ player_args = ["--force-media-title={name}"]
 exec mpv --force-media-title="$PIKPAKTUI_PLAY_NAME" "$@"
 ```
 
-將 `player` 設為腳本執行檔。傳入參數已包含 `--` 與影片 URL。原有 `player` 字串仍依空白拆分；請使用 `PATH` 中的腳本名稱或不含空格的執行檔路徑，將額外參數放入 `player_args`。字幕選擇可由腳本實作；pikpaktui 不自動匹配或下載字幕。
+將 `player` 設為腳本執行檔。傳入參數已包含 `--` 與影片 URL。原有 `player` 字串仍依空白拆分；請使用 `PATH` 中的腳本名稱或不含空格的執行檔路徑，將額外參數放入 `player_args`。包裝腳本也可實作其他字幕選擇邏輯。
 
 
 ### update_check

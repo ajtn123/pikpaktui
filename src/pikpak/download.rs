@@ -8,10 +8,16 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, EntryKind, PikPak, sanitize_filename};
+use super::{Entry, EntryKind, FileInfoResponse, PikPak, sanitize_filename};
 
 const DEFAULT_DOWNLOAD_CONNECTIONS: usize = 4;
 const DEFAULT_DOWNLOAD_CHUNK_SIZE: u64 = 8 * 1024 * 1024;
+
+struct DownloadOptions {
+    connections: usize,
+    chunk_size: u64,
+    verify: bool,
+}
 
 #[derive(Default)]
 pub(crate) struct DownloadControl {
@@ -526,8 +532,18 @@ impl PikPak {
         connections: usize,
         chunk_size: u64,
     ) -> Result<u64> {
-        self.download_to_inner(file_id, dest, connections, chunk_size, None, false)
-            .map(|(bytes, _)| bytes)
+        self.download_to_inner(
+            file_id,
+            dest,
+            DownloadOptions {
+                connections,
+                chunk_size,
+                verify: false,
+            },
+            None,
+            None,
+        )
+        .map(|(bytes, _)| bytes)
     }
 
     pub(crate) fn download_file(
@@ -535,14 +551,18 @@ impl PikPak {
         file_id: &str,
         dest: &Path,
         verify: bool,
+        info: Option<FileInfoResponse>,
     ) -> Result<(u64, Verification)> {
         self.download_to_inner(
             file_id,
             dest,
-            DEFAULT_DOWNLOAD_CONNECTIONS,
-            DEFAULT_DOWNLOAD_CHUNK_SIZE,
+            DownloadOptions {
+                connections: DEFAULT_DOWNLOAD_CONNECTIONS,
+                chunk_size: DEFAULT_DOWNLOAD_CHUNK_SIZE,
+                verify,
+            },
             None,
-            verify,
+            info,
         )
     }
 
@@ -553,23 +573,35 @@ impl PikPak {
         dest: &Path,
         control: &DownloadControl,
     ) -> Result<u64> {
-        self.download_to_inner(file_id, dest, 1, 0, Some(control), false)
-            .map(|(bytes, _)| bytes)
+        self.download_to_inner(
+            file_id,
+            dest,
+            DownloadOptions {
+                connections: 1,
+                chunk_size: 0,
+                verify: false,
+            },
+            Some(control),
+            None,
+        )
+        .map(|(bytes, _)| bytes)
     }
 
     fn download_to_inner(
         &self,
         file_id: &str,
         dest: &Path,
-        connections: usize,
-        chunk_size: u64,
+        options: DownloadOptions,
         control: Option<&DownloadControl>,
-        verify: bool,
+        info: Option<FileInfoResponse>,
     ) -> Result<(u64, Verification)> {
         if let Some(control) = control {
             control.check()?;
         }
-        let info = self.file_info(file_id)?;
+        let info = match info {
+            Some(info) => info,
+            None => self.file_info(file_id)?,
+        };
         let mut download_url = info
             .download_url()
             .ok_or_else(|| anyhow!("no download link for file {}", file_id))?
@@ -583,9 +615,10 @@ impl PikPak {
             control.bytes.store(initial_part_size, Ordering::Relaxed);
         }
         let finish = |bytes| {
-            let status = verify_partial_download(&part, verify, info.hash.as_deref(), || {
-                control.map_or(Ok(()), DownloadControl::check)
-            })?;
+            let status =
+                verify_partial_download(&part, options.verify, info.hash.as_deref(), || {
+                    control.map_or(Ok(()), DownloadControl::check)
+                })?;
             finish_partial_download(dest, &part)?;
             Ok((bytes, status))
         };
@@ -600,14 +633,14 @@ impl PikPak {
                 part_size = 0;
             }
 
-            let attempt = if total_size > 0 && connections > 1 && chunk_size > 0 {
+            let attempt = if total_size > 0 && options.connections > 1 && options.chunk_size > 0 {
                 match self.download_parallel_attempt(
                     &download_url,
                     &part,
                     part_size,
                     total_size,
-                    connections,
-                    chunk_size,
+                    options.connections,
+                    options.chunk_size,
                 ) {
                     Ok(Some(written)) => Ok(written),
                     Ok(None) => {
@@ -817,10 +850,13 @@ impl PikPak {
                         let result = self.download_to_inner(
                             &entry.id,
                             &dest,
-                            connections_per_file,
-                            DEFAULT_DOWNLOAD_CHUNK_SIZE,
+                            DownloadOptions {
+                                connections: connections_per_file,
+                                chunk_size: DEFAULT_DOWNLOAD_CHUNK_SIZE,
+                                verify,
+                            },
                             None,
-                            verify,
+                            None,
                         );
                         if result.is_ok() {
                             ok.fetch_add(1, Ordering::Relaxed);

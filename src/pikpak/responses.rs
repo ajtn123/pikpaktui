@@ -217,6 +217,8 @@ pub struct EventEntry {
     pub type_name: Option<String>,
     #[serde(default)]
     pub file_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime_type: Option<String>,
     #[serde(default)]
     pub created_time: Option<String>,
     #[serde(default)]

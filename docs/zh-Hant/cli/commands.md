@@ -261,23 +261,33 @@ pikpaktui cat "/My Pack/notes.txt"
 
 ## play
 
-以外部播放器播放影片串流。不指定畫質則列出可用選項。
+以外部播放器播放影片串流。省略畫質時，使用 TUI 儲存的播放畫質偏好及備援規則。
 
 ```
-pikpaktui play <路徑> [畫質]
+pikpaktui play [選項] <路徑> [畫質]
+pikpaktui play --latest [選項] [畫質]
 ```
 
 | 參數 | 說明 |
 |------|------|
-| `畫質` | 串流畫質：`720`、`1080`、`original`，或按編號選擇 |
+| `畫質` | 選填：`original`（原畫）、`1080`／`1080p` 等解析度或名稱，或從 1 開始的串流編號 |
+| `-l`、`--list-qualities` | 列出可用畫質及限制，不啟動播放器，也不需要設定播放器 |
+| `--latest` | 代替路徑，從 TUI 單頁請求的前 100 筆事件中選擇最新加入的影片 |
+
+`--latest` 按由新到舊的順序檢查上傳、儲存／還原、建立和複製事件，略過資料夾及非影片檔案，不讀取後續事件頁；找不到影片時回報錯誤。由於無法確定雲端路徑，`{path}` 和 `PIKPAKTUI_PLAY_PATH` 為空，檔名和檔案 ID 仍可使用。
+
+明確選擇的畫質無法播放時會回報錯誤。列出畫質和選擇畫質不能同時使用。
 
 **範例：**
 
 ```bash
-pikpaktui play "/My Pack/video.mp4"            # 列出可用串流
+pikpaktui play "/My Pack/video.mp4"            # 使用儲存的畫質偏好
 pikpaktui play "/My Pack/video.mp4" 1080       # 播放 1080p
-pikpaktui play "/My Pack/video.mp4" original   # 播放原始檔案
 pikpaktui play "/My Pack/video.mp4" 2          # 按編號播放第 2 條串流
+pikpaktui play "/My Pack/video.mp4" -l         # 列出可用畫質
+pikpaktui play --latest                       # 依儲存的畫質偏好播放最新加入的影片
+pikpaktui play --latest 720p                  # 以 720p 播放該影片
+pikpaktui play --latest --list-qualities       # 列出該影片的畫質
 ```
 
 可在[播放器設定](/zh-Hant/configuration#播放器參數與包裝腳本)中設定 `player_args`，傳遞標題與包裝腳本所需的檔案資訊。
@@ -291,16 +301,20 @@ pikpaktui play "/My Pack/video.mp4" 2          # 按編號播放第 2 條串流
 ```
 pikpaktui download [選項] <路徑>
 pikpaktui download [選項] -t <本機目錄> <路徑...>
+pikpaktui download --latest [類別] [選項]
 ```
 
 | 參數 | 說明 |
 |------|------|
 | `-o`, `--output <檔案>` | 自訂輸出檔案名稱（僅單一檔案） |
-| `-t <本機目錄>` | 批次模式——將多個檔案下載至指定目錄 |
+| `-t <本機目錄>` | 下載至指定目錄 |
+| `--latest [類別]` | 代替來源路徑，從前 100 筆事件中選擇最新加入的檔案，預設類別為 `any`。用 `-o` 或 `-t` 指定儲存位置。 |
 | `-J`, `--json` | 輸出包含每個檔案的狀態、儲存位置、驗證結果與總失敗數的 JSON。有任何失敗時傳回非零結束碼。 |
 | `--verify` | 依 GCID 驗證每個下載檔案，再寫入最終路徑。缺少 GCID 時另行提示。 |
 | `-j`, `--jobs <n>` | 遞迴下載資料夾時的檔案並行數（1–16，預設 1） |
 | `-n`, `--dry-run` | 預覽，不下載 |
+
+可用 `--latest image` 或 `--latest=image` 依類別篩選。其他類別為 `archive`、`video`、`audio`、`document`、`code` 和 `other`。資料夾會被略過。
 
 **範例：**
 
@@ -310,6 +324,8 @@ pikpaktui download -o output.mp4 "/My Pack/video.mp4"
 pikpaktui download "/My Pack/folder"                      # 遞迴下載
 pikpaktui download -j 4 "/My Pack/folder"                # 資料夾內最多 4 個檔案並行
 pikpaktui download -n "/My Pack/folder"
+pikpaktui download --latest -t ./local                  # 下載最新加入的檔案
+pikpaktui download --latest=image -o photo.jpg          # 下載最新加入的圖片
 ```
 
 ---

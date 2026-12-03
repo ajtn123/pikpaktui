@@ -269,23 +269,33 @@ pikpaktui cat "/My Pack/notes.txt"
 
 ## play
 
-Stream a video file using an external player. Lists available quality options if no quality is specified.
+Stream a video file using an external player. Omitting quality uses the saved TUI playback preference and its fallback rules.
 
 ```
-pikpaktui play <path> [quality]
+pikpaktui play [options] <path> [quality]
+pikpaktui play --latest [options] [quality]
 ```
 
 | Argument | Description |
 |----------|-------------|
-| `quality` | Stream quality: `720`, `1080`, `original`, or a stream index number |
+| `quality` | Optional quality: `original`, a resolution/name such as `1080` or `1080p`, or a 1-based stream index |
+| `-l`, `--list-qualities` | List available streams and restrictions without launching a player; no player configuration required |
+| `--latest` | Replace `<path>` with the newest added video in the first 100 events, using the TUI event page size |
+
+`--latest` checks upload, save/restore, create, and copy events in newest-first order, skipping folders and non-video files. It does not fetch later event pages. If no matching video is found, it reports an error. Its cloud path is unknown, so `{path}` and `PIKPAKTUI_PLAY_PATH` are empty; the filename and file ID remain available.
+
+An explicitly selected stream must be available. Quality listing and quality selection cannot be combined.
 
 **Examples:**
 
 ```bash
-pikpaktui play "/My Pack/video.mp4"           # list available streams
+pikpaktui play "/My Pack/video.mp4"           # use the saved quality preference
 pikpaktui play "/My Pack/video.mp4" 1080      # play 1080p
-pikpaktui play "/My Pack/video.mp4" original  # play original file
 pikpaktui play "/My Pack/video.mp4" 2         # play stream #2 by index
+pikpaktui play "/My Pack/video.mp4" -l        # list available qualities
+pikpaktui play --latest                      # play latest added video at the saved preference
+pikpaktui play --latest 720p                 # play that video at 720p
+pikpaktui play --latest --list-qualities      # list that video's qualities
 ```
 
 :::callout[Player configuration]{kind="info"}
@@ -303,16 +313,20 @@ Download files or entire folders recursively to local storage.
 ```
 pikpaktui download [options] <path>
 pikpaktui download [options] -t <local_dir> <path...>
+pikpaktui download --latest [category] [options]
 ```
 
 | Flag | Description |
 |------|-------------|
 | `-o`, `--output <file>` | Custom output filename (single file only) |
-| `-t <local_dir>` | Batch mode — download multiple items into `<local_dir>` |
+| `-t <local_dir>` | Download into `<local_dir>` |
+| `--latest [category]` | Replace the source path with the newest added file in the first 100 events. The default category is `any`. Use `-o` or `-t` for a custom destination. |
 | `-J`, `--json` | Print a JSON object with a `files` array and a failure count. Each file reports its status, destination and verification result. A failed download produces a nonzero exit status. |
 | `--verify` | Verify each file against its GCID before publishing the download. A missing GCID is reported. |
 | `-j`, `--jobs <n>` | Concurrent files within recursive folder downloads (1–16; default: 1) |
 | `-n`, `--dry-run` | Preview without downloading |
+
+Use `--latest image` or `--latest=image` to filter by category. The other categories are `archive`, `video`, `audio`, `document`, `code`, and `other`. Folders are skipped.
 
 **Examples:**
 
@@ -323,6 +337,8 @@ pikpaktui download -o output.mp4 "/My Pack/video.mp4"   # custom name
 pikpaktui download "/My Pack/folder"                    # recursive folder
 pikpaktui download -j 4 "/My Pack/folder"              # up to 4 concurrent files in the folder
 pikpaktui download -n "/My Pack/folder"                 # dry run
+pikpaktui download --latest -t ./local                  # download the newest added file
+pikpaktui download --latest=image -o photo.jpg          # download the newest added image
 ```
 
 :::callout[Concurrent downloads]{kind="info"}

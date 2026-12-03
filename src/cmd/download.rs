@@ -3,6 +3,13 @@ use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 use std::{collections::HashSet, path::Path, sync::Mutex};
 
+use super::events::{self, LatestFileFilter};
+
+enum Source<'a> {
+    Path(&'a str),
+    Latest(LatestFileFilter),
+}
+
 fn destination_path(
     output: Option<&str>,
     positional_output: Option<&str>,
@@ -58,7 +65,7 @@ fn file_result(
 pub fn run(args: &[String]) -> Result<()> {
     if args.is_empty() {
         return Err(anyhow!(
-            "Usage: pikpaktui download [-J] [--verify] [-n] [-j <n>] [-o <output>] <path>\n       pikpaktui download [-J] [--verify] [-n] [-j <n>] -t <local_dir> <path...>\n\nIf <path> is a folder, the entire directory tree is downloaded recursively.\n-j / --jobs <n>  concurrent file downloads (default: 1)"
+            "Usage: pikpaktui download [-J] [--verify] [-n] [-j <n>] [-o <output>] <path>\n       pikpaktui download [-J] [--verify] [-n] [-j <n>] -t <local_dir> <path...>\n       pikpaktui download --latest [category] [options]\n\nIf <path> is a folder, the entire directory tree is downloaded recursively.\n--latest selects the newest added file in the first 100 events (default category: any).\n-j / --jobs <n>  concurrent file downloads (default: 1)"
         ));
     }
 
@@ -67,13 +74,24 @@ pub fn run(args: &[String]) -> Result<()> {
     let mut dry_run = false;
     let mut verify = false;
     let mut json_output = false;
+    let mut latest = None;
     let mut jobs: usize = 1;
     let mut paths: Vec<&str> = Vec::new();
-    let mut iter = args.iter();
+    let mut iter = args.iter().peekable();
 
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--verify" => verify = true,
+            "--latest" => {
+                let category = iter.next_if(|value| !value.starts_with('-'));
+                latest = Some(match category {
+                    Some(category) => LatestFileFilter::parse(category)?,
+                    None => LatestFileFilter::Any,
+                });
+            }
+            value if value.starts_with("--latest=") => {
+                latest = Some(LatestFileFilter::parse(&value["--latest=".len()..])?);
+            }
             "-J" | "--json" => json_output = true,
             "-n" | "--dry-run" => dry_run = true,
             "-j" | "--jobs" => {
@@ -109,7 +127,12 @@ pub fn run(args: &[String]) -> Result<()> {
         }
     }
 
-    if paths.is_empty() {
+    if latest.is_some() && !paths.is_empty() {
+        return Err(anyhow!(
+            "--latest replaces the source path; use -o or -t to set the destination"
+        ));
+    }
+    if latest.is_none() && paths.is_empty() {
         return Err(anyhow!("no file path specified"));
     }
     if target_dir.is_none() {
@@ -137,12 +160,20 @@ pub fn run(args: &[String]) -> Result<()> {
     } else {
         None
     };
-    for path in paths {
+    for target in paths
+        .into_iter()
+        .map(Source::Path)
+        .chain(latest.map(Source::Latest))
+    {
+        let source = match target {
+            Source::Path(path) => path,
+            Source::Latest(_) => "--latest",
+        };
         let report =
             |id: &str, dest: &Path, kind: EntryKind, result: Result<(u64, Verification)>| {
                 if json_output {
                     let mut row = file_result(id, dest, kind, result);
-                    row["source"] = json!(path);
+                    row["source"] = json!(source);
                     rows.lock().unwrap_or_else(|e| e.into_inner()).push(row);
                 } else {
                     match result {
@@ -157,17 +188,32 @@ pub fn run(args: &[String]) -> Result<()> {
                 }
             };
         let outcome = (|| -> Result<usize> {
-            let (parent, name) = super::split_parent_name(path)?;
-            let entry = super::find_entry(&client, &client.resolve_path(&parent)?, &name)?;
+            let (id, name, size, kind, info) = match target {
+                Source::Path(path) => {
+                    let (parent, name) = super::split_parent_name(path)?;
+                    let entry = super::find_entry(&client, &client.resolve_path(&parent)?, &name)?;
+                    (entry.id, name, entry.size, entry.kind, None)
+                }
+                Source::Latest(filter) => {
+                    let (id, info) = events::latest_file(&client, filter)?;
+                    (
+                        id,
+                        info.name.clone(),
+                        info.file_size(),
+                        EntryKind::File,
+                        Some(info),
+                    )
+                }
+            };
             let dest = match target_dir {
                 Some(dir) => target_destination(Path::new(dir), &name, &mut taken),
                 None => destination_path(output, positional, &name),
             };
             if dry_run {
                 if json_output {
-                    rows.lock().unwrap_or_else(|e|e.into_inner()).push(json!({
-                        "source":path,"id":entry.id,"destination":dest,"status":"dry-run","bytes":entry.size,
-                        "kind":if entry.kind==EntryKind::Folder {"folder"} else {"file"}
+                    rows.lock().unwrap_or_else(|e| e.into_inner()).push(json!({
+                        "source":source,"id":id,"destination":dest,"status":"dry-run","bytes":size,
+                        "kind":if kind==EntryKind::Folder {"folder"} else {"file"}
                     }));
                 } else {
                     println!(
@@ -178,11 +224,11 @@ pub fn run(args: &[String]) -> Result<()> {
                 }
                 return Ok(0);
             }
-            if entry.kind == EntryKind::Folder {
+            if kind == EntryKind::Folder {
                 if !json_output {
                     println!("Downloading folder '{}' -> '{}'", name, dest.display());
                 }
-                match client.download_directory(&entry.id, &dest, jobs, verify, &report) {
+                match client.download_directory(&id, &dest, jobs, verify, &report) {
                     Ok((ok, failed)) => {
                         if !json_output {
                             println!(
@@ -193,17 +239,13 @@ pub fn run(args: &[String]) -> Result<()> {
                         Ok(failed)
                     }
                     Err(e) => {
-                        report(&entry.id, &dest, EntryKind::Folder, Err(e));
+                        report(&id, &dest, EntryKind::Folder, Err(e));
                         Ok(1)
                     }
                 }
             } else {
                 if !json_output {
-                    eprintln!(
-                        "{} ({}) downloading...",
-                        name,
-                        super::format_size(entry.size)
-                    );
+                    eprintln!("{} ({}) downloading...", name, super::format_size(size));
                 }
                 let result = (|| {
                     if let Some(parent) = dest.parent()
@@ -211,10 +253,10 @@ pub fn run(args: &[String]) -> Result<()> {
                     {
                         std::fs::create_dir_all(parent)?;
                     }
-                    client.download_file(&entry.id, &dest, verify)
+                    client.download_file(&id, &dest, verify, info)
                 })();
                 let failed = usize::from(result.is_err());
-                report(&entry.id, &dest, EntryKind::File, result);
+                report(&id, &dest, EntryKind::File, result);
                 Ok(failed)
             }
         })();
@@ -225,9 +267,9 @@ pub fn run(args: &[String]) -> Result<()> {
                 if json_output {
                     rows.lock()
                         .unwrap_or_else(|e| e.into_inner())
-                        .push(json!({"source":path,"status":"failed","error":format!("{e:#}")}));
+                        .push(json!({"source":source,"status":"failed","error":format!("{e:#}")}));
                 } else {
-                    eprintln!("Download failed '{path}': {e:#}");
+                    eprintln!("Download failed '{source}': {e:#}");
                 }
             }
         }
