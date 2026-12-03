@@ -11,10 +11,16 @@ use transport::DownloadTransport;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Entry, EntryKind, PikPak, sanitize_filename};
+use super::{Entry, EntryKind, FileInfoResponse, PikPak, sanitize_filename};
 
 const DEFAULT_DOWNLOAD_CONNECTIONS: usize = 4;
 const DEFAULT_DOWNLOAD_CHUNK_SIZE: u64 = 8 * 1024 * 1024;
+
+struct DownloadOptions {
+    connections: usize,
+    chunk_size: u64,
+    verify: bool,
+}
 
 #[derive(Default)]
 pub(crate) struct DownloadControl {
@@ -405,8 +411,18 @@ impl PikPak {
         connections: usize,
         chunk_size: u64,
     ) -> Result<u64> {
-        self.download_to_inner(file_id, dest, connections, chunk_size, None, false)
-            .map(|(bytes, _)| bytes)
+        self.download_to_inner(
+            file_id,
+            dest,
+            DownloadOptions {
+                connections,
+                chunk_size,
+                verify: false,
+            },
+            None,
+            None,
+        )
+        .map(|(bytes, _)| bytes)
     }
 
     pub(crate) fn download_file(
@@ -414,14 +430,18 @@ impl PikPak {
         file_id: &str,
         dest: &Path,
         verify: bool,
+        info: Option<FileInfoResponse>,
     ) -> Result<(u64, Verification)> {
         self.download_to_inner(
             file_id,
             dest,
-            DEFAULT_DOWNLOAD_CONNECTIONS,
-            DEFAULT_DOWNLOAD_CHUNK_SIZE,
+            DownloadOptions {
+                connections: DEFAULT_DOWNLOAD_CONNECTIONS,
+                chunk_size: DEFAULT_DOWNLOAD_CHUNK_SIZE,
+                verify,
+            },
             None,
-            verify,
+            info,
         )
     }
 
@@ -435,10 +455,13 @@ impl PikPak {
         self.download_to_inner(
             file_id,
             dest,
-            DEFAULT_DOWNLOAD_CONNECTIONS,
-            DEFAULT_DOWNLOAD_CHUNK_SIZE,
+            DownloadOptions {
+                connections: DEFAULT_DOWNLOAD_CONNECTIONS,
+                chunk_size: DEFAULT_DOWNLOAD_CHUNK_SIZE,
+                verify: false,
+            },
             Some(control),
-            false,
+            None,
         )
         .map(|(bytes, _)| bytes)
     }
@@ -447,18 +470,21 @@ impl PikPak {
         &self,
         file_id: &str,
         dest: &Path,
-        connections: usize,
-        chunk_size: u64,
+        options: DownloadOptions,
         control: Option<&DownloadControl>,
-        verify: bool,
+        info: Option<FileInfoResponse>,
     ) -> Result<(u64, Verification)> {
         let local_control = DownloadControl::default();
-        let connections = connections.clamp(1, DEFAULT_DOWNLOAD_CONNECTIONS);
-        let chunk_size = chunk_size.min(DEFAULT_DOWNLOAD_CHUNK_SIZE);
+        let connections = options.connections.clamp(1, DEFAULT_DOWNLOAD_CONNECTIONS);
+        let chunk_size = options.chunk_size.min(DEFAULT_DOWNLOAD_CHUNK_SIZE);
+        let verify = options.verify;
         let controlled = control.is_some();
         let control = control.unwrap_or(&local_control);
         control.check()?;
-        let info = self.file_info(file_id)?;
+        let info = match info {
+            Some(info) => info,
+            None => self.file_info(file_id)?,
+        };
         let mut download_url = info
             .download_url()
             .ok_or_else(|| anyhow!("no download link for file {}", file_id))?
@@ -709,10 +735,13 @@ impl PikPak {
                         let result = self.download_to_inner(
                             &entry.id,
                             &dest,
-                            connections_per_file,
-                            DEFAULT_DOWNLOAD_CHUNK_SIZE,
+                            DownloadOptions {
+                                connections: connections_per_file,
+                                chunk_size: DEFAULT_DOWNLOAD_CHUNK_SIZE,
+                                verify,
+                            },
                             None,
-                            verify,
+                            None,
                         );
                         if result.is_ok() {
                             ok.fetch_add(1, Ordering::Relaxed);

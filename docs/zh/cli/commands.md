@@ -263,23 +263,33 @@ pikpaktui cat "/My Pack/notes.txt"
 
 ## play
 
-用外部播放器播放视频流。不指定画质则列出可用选项。
+用外部播放器播放视频流。省略画质时，使用 TUI 保存的播放画质偏好和回退规则。
 
 ```
-pikpaktui play <路径> [画质]
+pikpaktui play [选项] <路径> [画质]
+pikpaktui play --latest [选项] [画质]
 ```
 
 | 参数 | 说明 |
 |------|------|
-| `画质` | 流画质：`720`、`1080`、`original`，或按编号选择 |
+| `画质` | 可选：`original`（原画）、`1080`／`1080p` 等分辨率或名称，或从 1 开始的流编号 |
+| `-l`、`--list-qualities` | 列出可用画质及限制，不启动播放器，也不需要配置播放器 |
+| `--latest` | 代替路径，从 TUI 单页请求的前 100 条事件中选择最新添加的视频 |
+
+`--latest` 按从新到旧的顺序检查上传、保存／恢复、创建和复制事件，跳过文件夹及非视频文件，不读取后续事件页；找不到视频时返回错误。由于无法确定云端路径，`{path}` 和 `PIKPAKTUI_PLAY_PATH` 为空，文件名和文件 ID 仍可使用。
+
+明确选择的画质不可用时返回错误。列出画质和选择画质不能同时使用。
 
 **示例：**
 
 ```bash
-pikpaktui play "/My Pack/video.mp4"            # 列出可用流
+pikpaktui play "/My Pack/video.mp4"            # 使用保存的画质偏好
 pikpaktui play "/My Pack/video.mp4" 1080       # 播放 1080p
-pikpaktui play "/My Pack/video.mp4" original   # 播放原始文件
 pikpaktui play "/My Pack/video.mp4" 2          # 按编号播放第 2 条流
+pikpaktui play "/My Pack/video.mp4" -l         # 列出可用画质
+pikpaktui play --latest                       # 按保存的画质偏好播放最新添加的视频
+pikpaktui play --latest 720p                  # 以 720p 播放该视频
+pikpaktui play --latest --list-qualities       # 列出该视频的画质
 ```
 
 :::callout[播放器配置]{kind="info"}
@@ -297,16 +307,20 @@ pikpaktui play "/My Pack/video.mp4" 2          # 按编号播放第 2 条流
 ```
 pikpaktui download [选项] <路径>
 pikpaktui download [选项] -t <本地目录> <路径...>
+pikpaktui download --latest [类别] [选项]
 ```
 
 | 参数 | 说明 |
 |------|------|
 | `-o`, `--output <文件>` | 自定义输出文件名（仅单文件） |
-| `-t <本地目录>` | 批量模式——将多个文件下载到指定目录 |
+| `-t <本地目录>` | 下载到指定目录 |
+| `--latest [类别]` | 代替源路径，从前 100 条事件中选择最新添加的文件，默认类别为 `any`。用 `-o` 或 `-t` 指定保存位置。 |
 | `-J`, `--json` | 输出包含每个文件的状态、保存位置、校验结果和总失败数的 JSON。存在失败时返回非零退出码。 |
 | `--verify` | 按 GCID 校验每个下载文件，再写入最终路径。缺少 GCID 时单独提示。 |
 | `-j`, `--jobs <n>` | 递归下载文件夹时的文件并发数（1–16，默认 1） |
 | `-n`, `--dry-run` | 预览，不下载 |
+
+可用 `--latest image` 或 `--latest=image` 按类别筛选。其他类别为 `archive`、`video`、`audio`、`document`、`code` 和 `other`。文件夹会被跳过。
 
 **示例：**
 
@@ -317,6 +331,8 @@ pikpaktui download -o output.mp4 "/My Pack/video.mp4"   # 自定义文件名
 pikpaktui download "/My Pack/folder"                    # 递归下载文件夹
 pikpaktui download -j 4 "/My Pack/folder"              # 文件夹内最多 4 个文件并发
 pikpaktui download -n "/My Pack/folder"                 # 预览
+pikpaktui download --latest -t ./local                  # 下载最新添加的文件
+pikpaktui download --latest=image -o photo.jpg          # 下载最新添加的图片
 ```
 
 ---
